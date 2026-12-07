@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import io
+import json
 import subprocess
 import sys
 import tempfile
@@ -40,24 +41,26 @@ class LoginRecoveryTests(unittest.TestCase):
     def recovery(self):
         return login.LoginRecovery(self.directory, "test-gateway", clock=lambda: self.now)
 
-    def test_one_retry_then_persistent_attention_survives_process_restarts(self):
-        first = self.recovery()
-        self.assertIsNone(first.begin_launch())
-        first.line(PROMPT)
-        self.now += 299
-        self.assertIsNone(first.expired())
-        self.now += 1
-        self.assertEqual(first.expired(), 1)
-        second = self.recovery()
-        self.assertIsNone(second.begin_launch())
-        second.line(PROMPT)
-        self.assertEqual(second.state["attempts"], 2)
-        self.now += 300
-        self.assertEqual(second.expired(), 2)
-        third = self.recovery()
-        self.assertEqual(third.begin_launch(), 2)
-        self.assertTrue(third.report()["attention_required"])
-        self.assertEqual(third.path.stat().st_mode & 0o777, 0o600)
+    def test_fifteen_timeouts_then_persistent_attention_survives_process_restarts(self):
+        for attempt in range(1, 16):
+            with self.subTest(attempt=attempt):
+                recovery = self.recovery()
+                self.assertIsNone(recovery.begin_launch())
+                self.assertIsNone(recovery.line(PROMPT))
+                self.assertEqual(recovery.report()["attempts"], attempt)
+                self.assertEqual(recovery.report()["max_attempts"], 15)
+                self.now += 299
+                self.assertIsNone(recovery.expired())
+                self.now += 1
+                self.assertEqual(recovery.expired(), 1 if attempt < 15 else 2)
+        stopped = self.recovery()
+        self.assertEqual(stopped.begin_launch(), 2)
+        self.assertTrue(stopped.report()["attention_required"])
+        self.assertEqual(stopped.report()["attempts"], 15)
+        self.assertEqual(stopped.path.stat().st_mode & 0o777, 0o600)
+        persisted = json.loads(stopped.path.read_text())
+        self.assertEqual(persisted["attempts"], 2)  # Readable by older releases after rollback.
+        self.assertEqual(persisted["total_attempts"], 15)
         login.reset(self.directory, "test-gateway")
         self.assertIsNone(self.recovery().begin_launch())
 
@@ -67,9 +70,11 @@ class LoginRecoveryTests(unittest.TestCase):
         first.line(PROMPT)
         second = self.recovery()
         second.begin_launch()  # killed before the next prompt: reservation is durable
-        third = self.recovery()
-        self.assertEqual(third.begin_launch(), 2)
-        self.assertEqual(third.state["attempts"], 2)
+        for attempt in range(3, 16):
+            recovery = self.recovery()
+            self.assertIsNone(recovery.begin_launch())
+            self.assertEqual(recovery.state["attempts"], attempt)
+        self.assertEqual(self.recovery().begin_launch(), 2)
 
     def test_success_disarms_timer_and_new_weekly_jvm_gets_its_own_budget(self):
         recovery = self.recovery()
@@ -105,15 +110,16 @@ class LoginRecoveryTests(unittest.TestCase):
         recovery.line(PROMPT.replace("Opened", "Activated"))
         self.assertEqual(recovery.deadline, original)
         recovery.line(VERSION)
-        recovery.line(PROMPT)
-        self.assertEqual(recovery.state["attempts"], 2)
+        for attempt in range(2, 16):
+            self.assertIsNone(recovery.line(PROMPT))
+            self.assertEqual(recovery.state["attempts"], attempt)
         self.assertEqual(recovery.line(PROMPT), 2)
 
-    def test_exit_during_second_attempt_stops_instead_of_spawning_another_login(self):
-        self.recovery().line(PROMPT)
-        second = self.recovery()
-        second.begin_launch()
-        self.assertEqual(second.exited(0), 2)
+    def test_exit_during_final_attempt_stops_instead_of_spawning_another_login(self):
+        self.recovery().save("pending", 14)
+        final = self.recovery()
+        self.assertIsNone(final.begin_launch())
+        self.assertEqual(final.exited(0), 2)
         self.assertTrue(self.recovery().report()["attention_required"])
 
     def test_timeout_is_not_armed_without_a_real_approval_event(self):

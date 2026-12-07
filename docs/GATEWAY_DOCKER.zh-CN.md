@@ -81,7 +81,7 @@
 | --- | --- |
 | Docker 不可用或权限不足 | 检查 Docker 已安装并运行；首次修改用户组后重启虚拟机一次 |
 | 等待登录 | 批准预期的 IBKR Mobile 请求；用 VNC 查看剩余弹窗 |
-| 两次尝试后显示需要处理登录 | 准备好后运行 `./follow-stack gateway start`（独立安装包用 `./follow gateway start`），批准新请求，再检查就绪 |
+| 15 次尝试后显示需要处理登录 | 准备好后运行 `./follow-stack gateway start`（独立安装包用 `./follow gateway start`），批准新请求，再检查就绪 |
 | 常规用户名关联多个模拟交易用户 | 停止且空仓时，配置目标模拟交易用户名及对应密码，保留 paper 模式 |
 | 已有其他 IBKR 会话 | 主动关闭旧会话；保留原有 `secondary` 行为，不自动抢占 |
 | 5901 端口被占用 | 空仓并停止服务后关闭原生桌面服务，再使用容器画面 |
@@ -96,7 +96,7 @@
 Docker 启动器给手机批准五分钟时间。若仍未完成登录，会停止该 Gateway，由服务在
 60 秒后进行一次全新登录。Gateway 随后可能在 `Authenticating...` 等待一段时间才显示
 下一个批准窗口；窗口出现不代表手机已收到通知。划掉旧通知，收到新通知后及时批准。
-第二次超时后停止 Gateway，`gateway status`
+第 15 次超时后停止 Gateway，`gateway status`
 显示 `login_recovery.attention_required=true`，不继续发送请求。准备好批准后，显式运行
 `gateway start` 只会在 Gateway 已停止时重置次数；服务重启或主机重启不会重置次数。
 成功登录会清除限制；此计时器不会重启已经认证的 JVM。之后每周新 JVM 重启可以

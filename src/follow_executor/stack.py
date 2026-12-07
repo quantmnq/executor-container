@@ -16,7 +16,9 @@ import shutil
 import sqlite3
 import subprocess
 import sys
+from datetime import datetime, timedelta
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from . import gateway, gateway_docker
 from .answers import NeedInput
@@ -49,6 +51,14 @@ def host_check() -> None:
 def service_state(name: str, *, user: bool = True) -> str:
     return command(["systemctl", *(["--user"] if user else []), "show", name,
                     "-p", "ActiveState", "--value"]).stdout.strip()
+
+
+def next_sunday_restart(settings: dict) -> datetime:
+    zone = ZoneInfo(settings["timezone"])
+    now = datetime.now(zone)
+    sunday = now.date() + timedelta(days=(6 - now.weekday()) % 7)
+    appointment = datetime.combine(sunday, gateway.parse_time(settings["sunday_restart"]), zone)
+    return appointment if appointment > now else appointment + timedelta(weeks=1)
 
 
 def docker_group_configured() -> bool:
@@ -270,6 +280,45 @@ class Stack:
             command(["systemctl", "--user", "daemon-reload"])
         return result
 
+    def set_sunday_restart(self, sunday: str) -> int:
+        self.require_gateway_ownership()
+        self.require_idle()
+        with exclusive(self.config.with_suffix(self.config.suffix + ".lock")):
+            journal = self.current_config().journal_path
+            with (exclusive(journal.with_suffix(journal.suffix + ".lock")),
+                  exclusive(self.gateway_dir / "gateway.lock")):
+                return self._save_sunday_restart(sunday)
+
+    def _save_sunday_restart(self, sunday: str) -> int:
+        gateway.require_stopped(gateway.SERVICE)
+        gateway_docker.require_stopped(self.config)
+        settings = gateway.load_settings(self.gateway_dir, check_consistency=False)
+        if settings.get("backend") != "docker":
+            raise ConfigError("Existing native Gateway settings need a reviewed migration.")
+        gateway.validate_schedule(settings["timezone"], sunday, settings["daily_restart"])
+
+        ini_path = self.gateway_dir / "ibc.ini"
+        ini = ini_path.read_text()
+        cold_restart = re.compile(r"^ColdRestartTime=.*$", re.MULTILINE)
+        if len(cold_restart.findall(ini)) != 1:
+            raise ConfigError("Gateway settings are inconsistent; rerun './follow-stack setup'.")
+        # The JSON is committed last. Restore its time if a previous save was interrupted.
+        gateway.parse_time(settings["sunday_restart"])
+        previous_ini = cold_restart.sub(f"ColdRestartTime={settings['sunday_restart']}", ini)
+        if previous_ini != ini:
+            private_write(ini_path, previous_ini)
+        gateway.load_settings(self.gateway_dir)
+        if sunday != settings["sunday_restart"]:
+            private_write(ini_path, cold_restart.sub(f"ColdRestartTime={sunday}", previous_ini))
+            try:
+                settings["sunday_restart"] = sunday
+                private_write(self.gateway_dir / "gateway.json", json.dumps(settings, indent=2) + "\n")
+            except OSError:
+                private_write(ini_path, previous_ini)
+                raise
+        print(f"Saved Sunday Mobile prompt time at {sunday} {settings['timezone']}. Start Gateway to apply it.")
+        return 0
+
     def gateway_unit_text(self, settings: dict) -> str:
         text = gateway.unit_text(self.config, self.release, settings["timezone"], "docker", launcher=self.launcher)
         # The supervisor must see the same pending-maintenance marker even when
@@ -451,6 +500,7 @@ class Stack:
                 settings = gateway.load_settings(self.gateway_dir, check_consistency=False)
                 report["gateway"] = {key: settings.get(key) for key in (
                     "mode", "port", "vnc", "timezone", "daily_restart", "sunday_restart")}
+                report["gateway"]["next_sunday_restart"] = next_sunday_restart(settings).isoformat()
             except (ConfigError, OSError, ValueError, KeyError) as exc:
                 report["gateway_problem"] = str(exc)
         report["gateway_unit_installed"] = self.gateway_unit.exists()
@@ -506,8 +556,9 @@ def main(release: Path, argv: list[str] | None = None) -> int:
     commands.add_parser("rollback", help="restore the previous compatible release without restoring old trading history")
     gw = commands.add_parser("gateway", help="manage Gateway login and private recovery")
     gw.add_argument("--config", type=Path, help=argparse.SUPPRESS)
-    gw.add_argument("action", choices=("configure", "start", "stop", "status", "logs", "refresh", "run", "container-stop"))
+    gw.add_argument("action", choices=("configure", "start", "stop", "status", "logs", "refresh", "run", "container-stop", "sunday-time"))
     gw.add_argument("--vnc", action=argparse.BooleanOptionalAction, default=None)
+    gw.add_argument("--time", help="Sunday Mobile prompt time (HH:MM in the configured Gateway timezone)")
     delegated = ("check", "stop", "status", "service-status", "logs", "settings", "discord", "watch", "resume")
     for name in delegated:
         commands.add_parser(name, help=f"executor {name}", add_help=False)
@@ -522,7 +573,7 @@ def main(release: Path, argv: list[str] | None = None) -> int:
         stack = Stack(release)
         from .maintenance import require_complete, switch
 
-        if args.command in ("setup", "start") or args.command == "gateway" and args.action in ("configure", "start", "run", "refresh"):
+        if args.command in ("setup", "start") or args.command == "gateway" and args.action in ("configure", "start", "run", "refresh", "sunday-time"):
             require_complete(stack)
         if args.command in ("upgrade", "rollback"):
             with exclusive(stack.state / "stack-setup.lock"):
@@ -533,6 +584,13 @@ def main(release: Path, argv: list[str] | None = None) -> int:
                 # of the user manager's XDG environment.
                 stack.config = gateway.safe_path(str(args.config))
                 stack.gateway_dir = stack.config.parent / "gateway"
+            if args.action == "sunday-time":
+                if args.time is None or args.vnc is not None:
+                    raise ConfigError("Use 'gateway sunday-time --time HH:MM'.")
+                with exclusive(stack.state / "stack-setup.lock"):
+                    return stack.set_sunday_restart(args.time)
+            if args.time is not None:
+                raise ConfigError("--time applies only to 'gateway sunday-time'.")
             return stack.gateway_action(args.action, vnc=args.vnc)
         if args.command in ("setup", "start"):
             with exclusive(stack.state / "stack-setup.lock"):

@@ -17,7 +17,8 @@ from .config import ConfigError
 from .local import private_write
 
 APPROVAL_SECONDS = 300
-MAX_ATTEMPTS = 2
+MAX_ATTEMPTS = 15
+LEGACY_MAX_ATTEMPTS = 2
 ATTENTION = "Gateway login needs attention. When ready to approve, run 'gateway start' again."
 IBC_LINE = re.compile(r"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}:\d{3} IBC: (.*)$")
 
@@ -41,13 +42,17 @@ class LoginRecovery:
             if not stat.S_ISREG(info.st_mode) or info.st_mode & 0o077 or info.st_size > 8192:
                 raise ValueError("unsafe recovery file")
             value = json.loads(self.path.read_text())
+            attempts = value.get("attempts")
+            total_attempts = value.get("total_attempts", attempts)
             if (type(value.get("version")) is not int or value["version"] != 1
                     or value.get("identity") != self.identity
                     or value.get("phase") not in ("idle", "pending", "attention")
-                    or type(value.get("attempts")) is not int
-                    or not 0 <= value["attempts"] <= MAX_ATTEMPTS
-                    or (value["phase"] == "idle") != (value["attempts"] == 0)):
+                    or type(attempts) is not int or type(total_attempts) is not int
+                    or not 0 <= total_attempts <= MAX_ATTEMPTS
+                    or attempts != min(total_attempts, LEGACY_MAX_ATTEMPTS)
+                    or (value["phase"] == "idle") != (total_attempts == 0)):
                 raise ValueError("invalid recovery state")
+            value["attempts"] = total_attempts
             return value
         except (OSError, ValueError, TypeError, AttributeError) as exc:
             raise ConfigError("Invalid Gateway login recovery state; inspect the private configuration.") from exc
@@ -55,7 +60,11 @@ class LoginRecovery:
     def save(self, phase, attempts):
         self.state = {"version": 1, "identity": self.identity, "phase": phase,
                       "attempts": attempts, "updated_utc": datetime.now(UTC).isoformat()}
-        private_write(self.path, json.dumps(self.state, indent=2) + "\n")
+        record = dict(self.state)
+        if attempts > LEGACY_MAX_ATTEMPTS:
+            # Older releases can still start Gateway after a rollback.
+            record.update(attempts=LEGACY_MAX_ATTEMPTS, total_attempts=attempts)
+        private_write(self.path, json.dumps(record, indent=2) + "\n")
 
     def attention(self):
         self.save("attention", max(1, self.state["attempts"]))
@@ -73,7 +82,8 @@ class LoginRecovery:
             self.save("pending", self.state["attempts"] + 1)
             self.reserved = True
             self.deadline = self.clock() + APPROVAL_SECONDS
-            print("Gateway: starting the one permitted fresh login. Approve the new Mobile request.", flush=True)
+            print(f"Gateway: starting fresh login {self.state['attempts']} of {MAX_ATTEMPTS}. "
+                  "Approve the new Mobile request.", flush=True)
         return None
 
     def line(self, line):
@@ -113,7 +123,7 @@ class LoginRecovery:
             return None
         if self.state["attempts"] >= MAX_ATTEMPTS:
             return self.attention()
-        print("Gateway: Mobile approval timed out. Stopping this login; the service will retry once after 60 seconds.",
+        print("Gateway: Mobile approval timed out. Stopping this login; the service will retry after 60 seconds.",
               flush=True)
         return 1
 

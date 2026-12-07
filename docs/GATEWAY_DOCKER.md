@@ -103,7 +103,7 @@ available what-if margin while the executor is stopped.
 | --- | --- |
 | Docker unavailable / permission denied | Confirm Docker is installed and running, then reboot once after group membership changes |
 | Waiting for login | Approve the expected IBKR Mobile prompt; inspect VNC if a dialog remains |
-| Login needs attention after two attempts | When ready, run `./follow-stack gateway start` (or `./follow gateway start` for the separate kit), approve the new request, then check readiness |
+| Login needs attention after 15 attempts | When ready, run `./follow-stack gateway start` (or `./follow gateway start` for the separate kit), approve the new request, then check readiness |
 | Regular username has multiple paper-trading users | While stopped and flat, configure the intended paper-trading username and corresponding password, retaining paper mode |
 | Another IBKR session exists | Close it deliberately; this setup retains `secondary` session behavior |
 | Live quotes denied with error 10197 | Log out of the competing live trading session, including IBKR Mobile if applicable, then recheck live quotes; a successful API connection alone is insufficient |
@@ -120,11 +120,11 @@ approval and occasional additional authentication are still required; see
 [IBC scheduling](IBC.md).
 
 The Docker launcher allows five minutes to complete a Mobile approval. If login
-remains pending, it stops that Gateway and the service makes one fresh login after
+remains pending, it stops that Gateway and the service starts a fresh login after
 60 seconds. Gateway may then spend additional time at `Authenticating...` before
 showing the next approval dialog. That dialog does not confirm phone notification
 delivery. Dismiss stale notifications and promptly approve the new one if received.
-A second timeout stops Gateway with
+The 15th timeout stops Gateway with
 `login_recovery.attention_required=true` in `gateway status`; it does not keep sending
 requests. When ready to approve, an explicit `gateway start` resets this limit only
 while Gateway is stopped. Service restarts and host reboots retain the limit.

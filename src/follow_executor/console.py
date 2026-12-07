@@ -32,7 +32,7 @@ from collections.abc import Callable
 from http import HTTPStatus
 from urllib.parse import parse_qs, urlsplit
 
-from . import console_page
+from . import console_page, gateway
 from .config import ConfigError
 
 IDLE_SECONDS = 30 * 60
@@ -137,6 +137,14 @@ def command_args(name: str, body: dict) -> list[str]:
     for a clear message and again by the executor's own checks."""
     if name in COMMANDS:
         return list(COMMANDS[name])
+    if name == "gateway-stop":
+        if body.get("confirm") != "STOP":
+            raise ConfigError("Confirm stopping Gateway.")
+        return ["gateway", "stop"]
+    if name == "gateway-sunday-time":
+        sunday = str(body.get("time", "")).strip()
+        gateway.parse_time(sunday)
+        return ["gateway", "sunday-time", "--time", sunday]
     if name == "settings":
         sizing = body.get("sizing")
         if sizing == "balance":
@@ -280,8 +288,9 @@ class Console:
         if (job is not None and job.done and job.label == "setup"
                 and any(event.get("step") == "readiness" for event in job.events)):
             self.readiness = {"passed": job.exit == 0, "at": job.started}
-        if job is not None and job.done and job.exit == 0 and job.label in ("settings", "discord-enable"):
-            self.readiness = None  # saved settings changed; check again before starting
+        if (job is not None and job.done and job.exit == 0
+                and job.label in ("settings", "discord-enable", "gateway-start", "gateway-stop", "gateway-sunday-time")):
+            self.readiness = None  # settings or Gateway changed; check again before starting
         return {"facts": self.facts(), "readiness": self.readiness,
                 "job": None if job is None else {"id": job.id, "label": job.label, "done": job.done},
                 "release": self.stack.release.name}

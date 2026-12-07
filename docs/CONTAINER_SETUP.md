@@ -14,7 +14,7 @@ No host venv, pip packages, Java installation or full desktop is needed.
 **New to terminals? Start with the [beginner guide](SETUP.md).** This page is the
 technical setup, maintenance and recovery reference.
 
-Version 0.5.1 is prepared for a limited paper-account rollout. See the
+Version 0.5.2 is prepared for a limited paper-account rollout. See the
 [release notes](RELEASE_NOTES.md) for validation scope. Existing installations
 retain their current backend until deliberately migrated.
 This wizard supports a new installation, resuming its own saved setup, and an
@@ -23,7 +23,7 @@ refuses another Gateway installation or a different installed executor image;
 use the maintenance commands below for release changes. Migration from a native
 installation still needs a separately reviewed procedure.
 
-## Credential isolation in 0.5.1
+## Credential isolation in 0.5.2
 
 The executor containers cannot read the managed Gateway credential directory or
 maintenance backups. Empty read-only mounts hide both subtrees; credentials,
@@ -127,9 +127,9 @@ consent and linking. Use `./follow-stack` in place of `./follow` in that guide.
 | Situation | Next command or action |
 | --- | --- |
 | Interrupted setup or missed phone approval | Approve the expected login request, then rerun `./follow-stack setup`; saved steps are reused |
-| Mobile approval remains pending | Each attempt has five minutes; Gateway makes one fresh login after a 60-second pause. The next approval dialog may take longer to appear. Dismiss old notifications and promptly approve the newest request if received |
+| Mobile approval remains pending | Each attempt has five minutes; Gateway starts a fresh login after a 60-second pause, for up to 15 total attempts. The next approval dialog may take longer to appear. Dismiss old notifications and promptly approve the newest request if received |
 | Gateway requests approval but no phone notification arrives | A dialog does not confirm delivery. Follow [IBKR's notification troubleshooting](https://www.ibkrguides.com/kb/en-us/article-3234.htm), including its private manual challenge/response resynchronization if needed. Log out of Client Portal before retrying Gateway; keep codes private |
-| Gateway reports login needs attention | Two attempts have ended. When ready, run `./follow-stack gateway start`, approve the new request, then `./follow-stack check`. Restarting the host does not reset the limit |
+| Gateway reports login needs attention | Fifteen attempts have ended. When ready, run `./follow-stack gateway start`, approve the new request, then `./follow-stack check`. Restarting the host does not reset the limit |
 | Recovery password rejected | Enter the same eight printable ASCII characters twice; eight letters/digits are an easy choice. Input is hidden. Rerun `./follow-stack setup` to retry; saved account and relay settings are reused |
 | Docker or startup permissions unclear | `./follow-stack doctor`; reboot once after first Docker group setup |
 | Login dialog still open | Use the printed SSH tunnel and VNC screen; Gateway status alone does not prove login |
@@ -188,14 +188,14 @@ Both services remain stopped. Credentials, Gateway's existing persistent Docker
 volume, trading history and existing halts remain in place. This procedure keeps
 the same Gateway image and requires identical journal/configuration/Gateway code;
 schema changes or Gateway upgrades need a separately reviewed migration.
-The reviewed migrations are **0.1.12, 0.2.0, 0.3.0, 0.3.1, 0.3.2, 0.4.0 or 0.4.1 to 0.5.1**;
-0.4.2, 0.4.3 and 0.5.0 need none, because their journal, configuration and Gateway code are identical.
+The reviewed migrations are **0.1.12, 0.2.0, 0.3.0, 0.3.1, 0.3.2, 0.4.0 or 0.4.1 to 0.5.2**;
+0.4.2, 0.4.3, 0.5.0 and 0.5.1 need none, because their journal, configuration and Gateway code are identical.
 From 0.3.0 through 0.4.1, journal and Gateway code are identical and the configuration
 code differs only in the `risk.max_margin_fraction` default (1.0 instead of 0.5), so
 rollback to any of them keeps balance sizing. For 0.1.12, only the exact published Gateway pair with three added setup
 messages is accepted; journal and Docker Gateway code must still match.
 For 0.2.0, journal and Gateway code are identical
-and 0.5.1 reads 0.2.0 settings unchanged. Follow the [upgrade guide](UPGRADE.md),
+and 0.5.2 reads 0.2.0 settings unchanged. Follow the [upgrade guide](UPGRADE.md),
 which adds choosing the leverage fraction with `./follow-stack settings`. Rolling
 back to 0.2.0 requires a fixed size first, because 0.2.0 cannot read balance sizing.
 
@@ -224,10 +224,10 @@ do not bypass the pending-maintenance marker or launch the older controller to t
 From the source checkout, build into a separate output directory:
 
 ```bash
-python3.12 scripts/build-executor-container.py --tag follow-executor:0.5.1 --output dist/container-wizard/image
-python3.12 scripts/test-executor-container.py --image follow-executor:0.5.1
+python3.12 scripts/build-executor-container.py --tag follow-executor:0.5.2 --output dist/container-wizard/image
+python3.12 scripts/test-executor-container.py --image follow-executor:0.5.2
 curl --fail --location --output /tmp/follow-dependencies.tar.gz https://github.com/quantmnq/executor-container/releases/download/v0.1.12/follow-executor-0.1.12-dependencies.tar.gz
-python3.12 scripts/collect-third-party-source.py --image follow-executor:0.5.1 --reuse-archive /tmp/follow-dependencies.tar.gz --reuse-sha256 c2740a33b3f91508c70116d4c0a4389b47fe2fd1748b16b5cf9f480dac0bb769
+python3.12 scripts/collect-third-party-source.py --image follow-executor:0.5.2 --reuse-archive /tmp/follow-dependencies.tar.gz --reuse-sha256 c2740a33b3f91508c70116d4c0a4389b47fe2fd1748b16b5cf9f480dac0bb769
 python3.12 scripts/build-container-kit.py --build dist/container-wizard/image/BUILD.json --third-party dist/third-party/SOURCES.json --output dist/container-wizard/kit
 ```
 
@@ -374,7 +374,7 @@ The Sunday observer also
 did not verify a fresh Mobile challenge or live quotes.
 Do not rerun completed paper trade cycles merely to test the installer.
 
-For 0.5.1, runtime pins match 0.1.12, so the commands retain that release's exact
+For 0.5.2, runtime pins match 0.1.12, so the commands retain that release's exact
 dependency sources using the trusted SHA-256 above. The collector checks archive
 and file hashes; the kit builder checks the complete installed image inventory.
 If pins change, collect new sources without `--reuse-archive` and review their

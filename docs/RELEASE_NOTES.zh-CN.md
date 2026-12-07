@@ -1,3 +1,17 @@
+# Auto Quant 0.5.2 — Mobile 登录批准
+
+[English](RELEASE_NOTES.md) | 简体中文
+
+- Docker Gateway 最多进行 **15 次 IBKR Mobile 批准尝试**。每次等待五分钟，超时后间隔
+  60 秒重试。达到上限后，Gateway 会提示人工处理。
+- [安装控制台](CONSOLE.zh-CN.md)以美国太平洋时间显示 Gateway 下次计划登录。新的浏览器安装
+  默认安排在**周日上午 09:00（太平洋时间）**。在**设置 → 周日 Mobile 提示时间**中，停止
+  跟单和 Gateway 后保存新时间，再启动 Gateway。已有安装沿用原有调度时区。
+
+已有安装请参阅[升级指南](UPGRADE.zh-CN.md)，新模拟账户请参阅[安装指南](SETUP.zh-CN.md)。
+
+---
+
 # Auto Quant 0.5.1 — 市价入场
 
 [English](RELEASE_NOTES.md) | 简体中文

@@ -14,9 +14,11 @@ import tempfile
 import threading
 import time
 import unittest
+from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
+from zoneinfo import ZoneInfo
 
 from follow_executor import cli, gateway, gateway_docker, stack
 from follow_executor.answers import (
@@ -231,6 +233,41 @@ class ConsoleSetupTests(unittest.TestCase):
         self.assertEqual(facts["executor_service"], "unknown")
         self.assertFalse(facts["config_saved"])
 
+    def test_sunday_setting_updates_the_ibc_schedule_and_preserves_login_details(self):
+        self.run_console("setup", {"account": ACCOUNT})
+        self.run_console("setup", {"gateway": GATEWAY})
+        directory = self.wizard.gateway_dir
+        ini = directory / "ibc.ini"
+        previous_ini = ini.read_text()
+        previous_settings = gateway.load_settings(directory)
+        args = command_args("gateway-sunday-time", {"time": "14:30"})
+        with self.environment() as output, patch.object(stack, "Stack", return_value=self.wizard):
+            self.assertEqual(stack.main(self.release, args), 0)
+            facts = self.wizard.facts()
+        self.assertEqual(gateway.load_settings(directory), {**previous_settings, "sunday_restart": "14:30"})
+        self.assertEqual(ini.read_text(), previous_ini.replace("ColdRestartTime=12:00", "ColdRestartTime=14:30"))
+        self.assertEqual(ini.stat().st_mode & 0o777, 0o600)
+        next_login = datetime.fromisoformat(facts["gateway"]["next_sunday_restart"]).astimezone(ZoneInfo("America/Los_Angeles"))
+        self.assertEqual((next_login.weekday(), next_login.hour, next_login.minute), (6, 11, 30))
+        for secret in SECRETS:
+            self.assertNotIn(secret, output.getvalue() + json.dumps(facts))
+
+    def test_sunday_setting_refuses_invalid_schedule_and_recovers_an_interrupted_save(self):
+        self.run_console("setup", {"account": ACCOUNT})
+        self.run_console("setup", {"gateway": GATEWAY})
+        directory = self.wizard.gateway_dir
+        ini = directory / "ibc.ini"
+        original = ini.read_text()
+        with self.environment():
+            with self.assertRaisesRegex(ConfigError, "different daily and Sunday"):
+                self.wizard.set_sunday_restart("23:45")
+            self.assertEqual(ini.read_text(), original)
+            private_write(ini, original.replace("ColdRestartTime=12:00", "ColdRestartTime=13:00"))
+            with self.assertRaisesRegex(ConfigError, "inconsistent"):
+                gateway.load_settings(directory)
+            self.assertEqual(self.wizard.set_sunday_restart("15:00"), 0)
+        self.assertEqual(gateway.load_settings(directory)["sunday_restart"], "15:00")
+
 
 class DashboardCommandTests(unittest.TestCase):
     """Phase 2 dashboard actions reuse the executor CLI; the console only validates input."""
@@ -260,13 +297,15 @@ class DashboardCommandTests(unittest.TestCase):
                          ["settings", "--root", "NQ", "--quantity", "2"])
         self.assertEqual(command_args("discord-link", {"agree": "LINK"}), ["discord", "link", "--agree", "LINK"])
         self.assertEqual(command_args("resume", {"confirm": "RESUME"}), ["resume"])
+        self.assertEqual(command_args("gateway-stop", {"confirm": "STOP"}), ["gateway", "stop"])
         for name, body in (("settings", {"sizing": "balance", "fraction": "1.5"}),
                            ("settings", {"sizing": "balance", "fraction": "0.5; rm -rf /"}),
                            ("settings", {"sizing": "MNQ", "quantity": "0"}),
                            ("settings", {"sizing": "ES", "quantity": "1"}),
                            ("discord-link", {"agree": "yes"}),
                            ("resume", {}),
-                           ("gateway-stop", {})):
+                           ("gateway-stop", {}),
+                           ("gateway-sunday-time", {"time": "24:00"})):
             with self.assertRaises(ConfigError, msg=(name, body)):
                 command_args(name, body)
 

@@ -1,3 +1,21 @@
+# Auto Quant 0.5.2 — Mobile approval
+
+English | [简体中文](RELEASE_NOTES.zh-CN.md)
+
+- Docker Gateway allows up to **15 total IBKR Mobile approval attempts**. Each
+  approval has a five-minute window. Gateway waits 60 seconds before retrying and
+  requests manual attention if it exhausts the limit.
+- The [setup console](CONSOLE.md) displays the next scheduled Gateway login in US
+  Pacific time. New browser setups default to **Sunday at 09:00 Pacific**. Under
+  **Settings → Sunday Mobile prompt time**, stop Gateway while the executor is
+  stopped, save the new time, then start Gateway. Existing installations keep
+  their configured schedule timezone.
+
+Follow the [upgrade guide](UPGRADE.md) for existing installations or the
+[setup guide](SETUP.md) for a new paper installation.
+
+---
+
 # Auto Quant 0.5.1 — market-order entries
 
 English | [简体中文](RELEASE_NOTES.zh-CN.md)

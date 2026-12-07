@@ -45,8 +45,7 @@ for Chinese.
 ## Change settings later
 
 The **Settings** card appears once your account is saved. Sizing and Discord changes
-need a stopped executor, so while following is running the card shows only Advanced
-recovery.
+need a stopped executor.
 
 - **Change sizing**: choose balance sizing with a leverage fraction, or a fixed MNQ or
   NQ size. Add an approximate NQ price to see a size preview at your IBKR
@@ -57,12 +56,17 @@ recovery.
   **Get pairing code**. Send the shown `/link code:…` command to AQ Bot in your
   provider's Auto Quant Discord server. After the test DM arrives, choose **Enable
   notifications**. See [DISCORD.md](DISCORD.md).
+- **Sunday Mobile prompt time** shows the next scheduled Gateway login in US
+  Pacific time. New setups default to Sunday at 09:00 Pacific. To change the
+  time, stop following while flat, then select **Stop Gateway**. Enter the time
+  in the labeled schedule timezone, save it and select **Start Gateway**.
+  Existing installations use their saved timezone for scheduling.
 - **Advanced recovery**: **Executor status** shows whether the executor is halted.
   Request halt recovery only after inspecting the account, by typing `RESUME`. The
   running executor then takes ownership of the broker's current position and aligns
   it with the latest target, which may close it.
 
-After a sizing or Discord change, run the readiness check again before starting.
+After changing settings or restarting Gateway, run the readiness check again before starting.
 
 ## Privacy
 

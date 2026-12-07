@@ -1,8 +1,8 @@
-# Upgrade from 0.1.12, 0.2.0, 0.3.0, 0.3.1, 0.3.2, 0.4.0, 0.4.1, 0.4.2, 0.4.3 or 0.5.0 to 0.5.1
+# Upgrade from 0.1.12, 0.2.0, 0.3.0, 0.3.1, 0.3.2, 0.4.0, 0.4.1, 0.4.2, 0.4.3, 0.5.0 or 0.5.1 to 0.5.2
 
 English | [简体中文](UPGRADE.zh-CN.md)
 
-Version 0.5.1 keeps 0.3.0's **balance sizing**: you choose a leverage fraction `f` above 0
+Version 0.5.2 keeps 0.3.0's **balance sizing**: you choose a leverage fraction `f` above 0
 and at most 1 of the leader's 6x balance sizing, and each new entry trades NQ plus
 an MNQ remainder sized from your IBKR NetLiquidation and the `sizing.weight`
 each signal carries for its trade (above 0, at most 1). See
@@ -19,6 +19,14 @@ With balance sizing, 0.5.1 reads your account value without holding up signals
 and orders, as 0.4.1 does, and keeps those reads working on every Gateway
 version; an executor that has run for weeks without a restart
 also benefits from the 0.4.0 speed-up.
+
+## Starting from 0.5.1
+
+Version 0.5.2 allows up to 15 Mobile approval attempts and adds a Sunday time
+setting to the [setup console](CONSOLE.md). Your existing Gateway schedule and
+credentials are retained during the upgrade. Use the steps below with your
+`~/follow-stack-0.5.1-ubuntu24.04-arm64-cp312` directory in place of every 0.2.0
+path, and skip step 6.
 
 ## Starting from 0.5.0
 
@@ -132,7 +140,7 @@ be authenticated for the read-only maintenance check. An upgrade never starts
 trading, changes account mode or selects balance sizing for you.
 
 0.3.1 was the first kit with this compatibility fix; the v0.3.0 kit refuses
-0.1.12, so upgrade directly to 0.5.1. Do not edit hashes to bypass checks.
+0.1.12, so upgrade directly to 0.5.2. Do not edit hashes to bypass checks.
 
 ## What is kept
 
@@ -175,21 +183,21 @@ and any rollback read it.
 
 ## 3. Copy, verify and extract the new kit
 
-Transfer `follow-stack-0.5.1-ubuntu24.04-arm64-cp312.tar.gz` and its `.sha256`
+Transfer `follow-stack-0.5.2-ubuntu24.04-arm64-cp312.tar.gz` and its `.sha256`
 to Ubuntu as in [setup step 3](SETUP.md#3-copy-and-verify-the-download), then:
 
 ```bash
 cd ~/Downloads
-sha256sum -c follow-stack-0.5.1-ubuntu24.04-arm64-cp312.tar.gz.sha256
-tar -xzf follow-stack-0.5.1-ubuntu24.04-arm64-cp312.tar.gz -C ~
-cd ~/follow-stack-0.5.1-ubuntu24.04-arm64-cp312
+sha256sum -c follow-stack-0.5.2-ubuntu24.04-arm64-cp312.tar.gz.sha256
+tar -xzf follow-stack-0.5.2-ubuntu24.04-arm64-cp312.tar.gz -C ~
+cd ~/follow-stack-0.5.2-ubuntu24.04-arm64-cp312
 ```
 
 Require `OK`. Extract into this **new** directory; never over 0.2.0.
 
 ## 4. Install the new kit and regenerate the services
 
-From the 0.5.1 directory:
+From the 0.5.2 directory:
 
 ```bash
 ./follow-stack upgrade --from ~/follow-stack-0.2.0-ubuntu24.04-arm64-cp312
@@ -198,8 +206,8 @@ From the 0.5.1 directory:
 It verifies both kits, checks account-wide positions and orders without placing,
 cancelling or simulating any order, and asks you to type the shown confirmation,
 for example `UPGRADE PAPER 1 MNQ` (your current 0.2.0 size). It then backs up
-privately, stops Gateway, installs the 0.5.1 executor image and rewrites the
-executor and Gateway services. 0.2.0 to 0.5.1 is a reviewed migration: the
+privately, stops Gateway, installs the 0.5.2 executor image and rewrites the
+executor and Gateway services. 0.2.0 to 0.5.2 is a reviewed migration: the
 journal and Gateway code are unchanged and 0.2.0 settings load as they are.
 **Both services stay stopped.**
 
@@ -271,8 +279,8 @@ Keep the 0.2.0 directory until you no longer need a rollback.
 
 ## Roll back to 0.2.0 or 0.1.12
 
-For 0.3.0, 0.3.1, 0.3.2, 0.4.0, 0.4.1, 0.4.2, 0.4.3 or 0.5.0, run `./follow-stack rollback` while stopped and flat; no size change
-is needed. 0.2.0 and 0.1.12 cannot read balance sizing. While stopped and flat, from the 0.5.1
+For 0.3.0, 0.3.1, 0.3.2, 0.4.0, 0.4.1, 0.4.2, 0.4.3, 0.5.0 or 0.5.1, run `./follow-stack rollback` while stopped and flat; no size change
+is needed. 0.2.0 and 0.1.12 cannot read balance sizing. While stopped and flat, from the 0.5.2
 directory, first return to a fixed size, then roll back:
 
 ```bash

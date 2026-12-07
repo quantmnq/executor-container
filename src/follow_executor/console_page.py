@@ -181,9 +181,9 @@ const STRINGS = {
     save_account: 'Save account and continue',
     gateway_title: 'Gateway login settings',
     gateway_body: 'IBC logs in to IB Gateway with a login stored privately on this VM. You still approve each login in IBKR Mobile. Use a dedicated Gateway username, not the one you use for phone trading.',
-    timezone: 'Schedule timezone', timezone_hint: 'An IANA name, for example America/New_York or Asia/Shanghai.',
+    timezone: 'Schedule timezone', timezone_hint: 'Both restart times use this timezone. The default, America/Los_Angeles, follows US Pacific daylight saving time.',
     daily: 'Daily automatic restart (HH:MM)', daily_hint: 'Choose a time outside active trading.',
-    sunday: 'Sunday mobile approval time (HH:MM)', sunday_hint: 'Be ready to approve the IBKR Mobile prompt at this time each Sunday.',
+    sunday: 'Sunday Mobile prompt time', sunday_hint: 'Gateway starts a fresh login at this time each Sunday. Be ready to approve it in IBKR Mobile.',
     vnc: 'Enable the private recovery desktop (recommended)',
     vnc_hint: 'Lets you see and close Gateway dialogs through your SSH connection.',
     vnc_password: 'Recovery desktop password', vnc_password_hint: 'Exactly 8 characters, letters, digits or symbols, no spaces. Not your IBKR password.',
@@ -212,6 +212,12 @@ const STRINGS = {
     host_problem: 'This computer is not a supported VM: {problem}',
     settings_title: 'Settings',
     settings_running: 'Stop following while flat to change sizing or Discord notifications.',
+    next_sunday: 'Next scheduled login: {time} US Pacific time',
+    sunday_in_zone: 'Sunday time ({zone})', sunday_pacific: 'Sunday time (US Pacific)',
+    save_sunday: 'Save Sunday time', sunday_stopped: 'Save the time, then start Gateway to apply it.',
+    sunday_running: 'While flat, stop following and then stop Gateway to change this time.',
+    gateway_stop: 'Stop Gateway', gateway_start: 'Start Gateway',
+    gateway_stop_confirm: 'Stop Gateway and disconnect its current IBKR session?',
     sizing_change_title: 'Change sizing',
     sizing_change_body: 'The change is checked against the journal and IBKR: the account must be flat, with no halt and no working orders, so keep Gateway logged in. It takes effect at the next start and never resizes an open trade.',
     current_size: 'Current size: {size}',
@@ -270,9 +276,9 @@ const STRINGS = {
     save_account: '保存账户并继续',
     gateway_title: 'Gateway 登录设置',
     gateway_body: 'IBC 使用私密保存在本 VM 上的登录信息登录 IB Gateway，每次登录仍需你在 IBKR Mobile 中批准。请为 Gateway 使用专用用户名，不要与手机交易使用的用户名相同。',
-    timezone: '时间表时区', timezone_hint: 'IANA 时区名称，例如 America/New_York 或 Asia/Shanghai。',
+    timezone: '时间表时区', timezone_hint: '两项重启时间都使用此时区。默认 America/Los_Angeles，随美国太平洋夏令时切换。',
     daily: '每日自动重启时间（HH:MM）', daily_hint: '请选择非活跃交易时段。',
-    sunday: '周日手机批准时间（HH:MM）', sunday_hint: '每周日此时请准备好在 IBKR Mobile 中批准登录。',
+    sunday: '周日 Mobile 提示时间', sunday_hint: 'Gateway 每周日此时重新登录，请准备好在 IBKR Mobile 中批准。',
     vnc: '启用私密恢复桌面（建议）',
     vnc_hint: '可通过 SSH 连接查看并关闭 Gateway 弹窗。',
     vnc_password: '恢复桌面密码', vnc_password_hint: '恰好 8 个字符（字母、数字或符号），不含空格。不是你的 IBKR 密码。',
@@ -301,6 +307,12 @@ const STRINGS = {
     host_problem: '此计算机不是受支持的 VM：{problem}',
     settings_title: '设置',
     settings_running: '如需更改仓位大小或 Discord 通知，请在空仓时先停止跟单。',
+    next_sunday: '下次计划登录：美国太平洋时间 {time}',
+    sunday_in_zone: '周日时间（{zone}）', sunday_pacific: '周日时间（美国太平洋时间）',
+    save_sunday: '保存周日时间', sunday_stopped: '保存后启动 Gateway，使新时间生效。',
+    sunday_running: '请在空仓时停止跟单，再停止 Gateway，即可更改此时间。',
+    gateway_stop: '停止 Gateway', gateway_start: '启动 Gateway',
+    gateway_stop_confirm: '停止 Gateway 并断开当前的 IBKR 会话？',
     sizing_change_title: '更改仓位大小',
     sizing_change_body: '更改前会核对交易日志和 IBKR：账户必须空仓、未暂停且没有未完成订单，因此请保持 Gateway 已登录。更改在下次启动时生效，不会调整已开仓的交易。',
     current_size: '当前仓位：{size}',
@@ -432,12 +444,12 @@ function render(force) {
   banner.textContent = state.facts.host_problem ? t('host_problem', { problem: state.facts.host_problem }) : '';
   renderSteps();
   renderTools();
+  renderSettings(force);
   const box = $('screen');
   const name = currentScreen() + (busy() ? ':busy' : '');
   if (!force && name === rendered && box.querySelector('form')) return; // keep what is being typed
   rendered = name;
   put(box, screenContent(currentScreen()));
-  renderSettings(force);
 }
 
 function renderSettings(force) {
@@ -445,7 +457,9 @@ function renderSettings(force) {
   const card = $('settings');
   card.hidden = !f.config_saved;
   if (!f.config_saved) return;
-  const key = [f.executor_service, busy(), lastHalt, f.config && f.config.size].join('|');
+  const gw = f.gateway;
+  const key = [f.executor_service, f.gateway_service, busy(), lastHalt, f.config && f.config.size,
+    gw && gw.timezone, gw && gw.sunday_restart, gw && gw.next_sunday_restart].join('|');
   if (!force && key === renderedSettings && card.querySelector('form')) return;
   renderedSettings = key;
   const open = !!(card.querySelector('details') && card.querySelector('details').open);
@@ -453,8 +467,36 @@ function renderSettings(force) {
   put(card, [
     el('h2', {}, t('settings_title')),
     running ? el('p', { class: 'hint' }, t('settings_running')) : [sizingForm(), discordSection()],
+    gw && gw.next_sunday_restart ? sundaySection(gw) : null,
     advancedSection(open),
   ]);
+}
+
+function sundaySection(gw) {
+  const f = state.facts;
+  const stopped = (service) => service === 'inactive' || service === 'failed';
+  const canEdit = stopped(f.executor_service) && stopped(f.gateway_service);
+  const next = new Intl.DateTimeFormat(lang === 'zh' ? 'zh-CN' : 'en-US', {
+    timeZone: 'America/Los_Angeles', weekday: 'long', month: 'short', day: 'numeric',
+    hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  }).format(new Date(gw.next_sunday_restart));
+  const input = el('input', { name: 'time', type: 'time', value: gw.sunday_restart, required: true });
+  const label = gw.timezone === 'America/Los_Angeles' ? t('sunday_pacific') : t('sunday_in_zone', { zone: gw.timezone });
+  const form = el('form', {}, el('label', {}, label, input),
+    el('div', { class: 'row' }, el('button', { type: 'submit', class: 'primary', disabled: busy() }, t('save_sunday')),
+      actionButton(t('gateway_start'), () => command('gateway-start'))));
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    commandWith({ name: 'gateway-sunday-time', time: input.value });
+  });
+  const stop = stopped(f.executor_service) && f.gateway_service === 'active'
+    ? actionButton(t('gateway_stop'), () => {
+        if (confirm(t('gateway_stop_confirm'))) commandWith({ name: 'gateway-stop', confirm: 'STOP' });
+      }) : null;
+  return el('div', { class: 'subsection' }, el('h3', {}, t('sunday')),
+    el('p', {}, t('next_sunday', { time: next })),
+    el('p', { class: 'hint' }, t(canEdit ? 'sunday_stopped' : 'sunday_running')),
+    canEdit ? form : stop);
 }
 
 function sizingForm() {
@@ -663,9 +705,9 @@ function gatewayForm() {
     field('vnc_password', el('input', { name: 'vnc_password', type: 'password', autocomplete: 'new-password', maxlength: '8' }), 'vnc_password_hint'),
     field('vnc_confirm', el('input', { name: 'vnc_confirm', type: 'password', autocomplete: 'new-password', maxlength: '8' })));
   const form = el('form', { novalidate: true },
-    field('timezone', el('input', { name: 'timezone', value: 'America/New_York', spellcheck: 'false' }), 'timezone_hint'),
-    field('daily', el('input', { name: 'daily', value: '23:45', inputmode: 'numeric' }), 'daily_hint'),
-    field('sunday', el('input', { name: 'sunday', value: '12:00', inputmode: 'numeric' }), 'sunday_hint'),
+    field('timezone', el('input', { name: 'timezone', value: f.gateway?.timezone || 'America/Los_Angeles', spellcheck: 'false' }), 'timezone_hint'),
+    field('daily', el('input', { name: 'daily', type: 'time', value: f.gateway?.daily_restart || '20:45' }), 'daily_hint'),
+    field('sunday', el('input', { name: 'sunday', type: 'time', value: f.gateway?.sunday_restart || '09:00' }), 'sunday_hint'),
     el('fieldset', {}, el('label', { class: 'inline' }, el('input', { type: 'checkbox', name: 'vnc', checked: true }), t('vnc')),
       el('span', { class: 'hint' }, t('vnc_hint')), vncBox),
     field('username', el('input', { name: 'username', autocomplete: 'off', spellcheck: 'false' })),
@@ -811,6 +853,7 @@ async function follow(id, kind) {
 function labelFor(kind) {
   const keys = { setup: 'continue_title', start: 'start_title', reboot: 'reboot_title', doctor: 'tool_doctor', status: 'tool_status',
     'service-status': 'tool_service', 'gateway-status': 'tool_gateway_status', check: 'tool_check', stop: 'stop_button',
+    'gateway-start': 'gateway_start', 'gateway-stop': 'gateway_stop', 'gateway-sunday-time': 'save_sunday',
     settings: 'change_sizing', 'discord-link': 'discord_link', 'discord-status': 'discord_status',
     'discord-enable': 'discord_enable', 'discord-unlink': 'discord_unlink', resume: 'resume_button' };
   return t(keys[kind] || kind);
@@ -837,7 +880,7 @@ function finished(view, kind) {
     screen = need ? 'need:' + need.need : reboot ? 'reboot' : view.exit === 0 ? 'start' : 'failed';
   } else if (kind === 'start') {
     screen = view.exit === 0 ? null : 'start';
-  } else if (kind === 'reboot') {
+  } else if (kind === 'reboot' || (view.exit === 0 && ['gateway-start', 'gateway-stop', 'gateway-sunday-time'].includes(kind))) {
     screen = null;
   }
   refresh();
