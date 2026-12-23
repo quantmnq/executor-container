@@ -76,11 +76,12 @@ def payload(
     stop_atr: float = STOP_ATR,
     plan: dict[str, str] | None | str = "next_open",
     month: str = "202612",
+    root: str = "MNQ",
     sizing: dict[str, float] | None = None,
 ) -> str:
     """A payload in the live signal.v1 shape, with illustrative values."""
 
-    instrument = {"root": "MNQ", "exchange": "CME", "currency": "USD",
+    instrument = {"root": root, "exchange": "CME", "currency": "USD",
                   "contract_month": month, "last_trade_date": f"{month}18"}
     if position == "flat":
         target: dict[str, Any] = {"position": "flat", "leg": None, "entry": None,

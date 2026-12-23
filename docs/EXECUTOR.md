@@ -28,9 +28,10 @@ At each **new entry while flat**, the executor sizes one book:
    reset to `floor(6 × f × E / N)` above it, and raised one unit at a time while
    `(n + 1) × N` stays at or below `5.88 × f × E`. The band numbers come from
    each signal's `sizing`, scaled by `f`.
-3. Each signal carries its trade's `sizing.weight` (above 0, at most 1), and
-   the executor uses whatever weight it receives. The trade is
-   `round_half_up(base × weight)` units: `units // 10` NQ plus `units % 10` MNQ
+3. The signal's positive `sizing.weight` can exceed 1. A weight of 1.08 with
+   a base of 2 trades 2 MNQ. With a base of 9 it rounds to 10 units (1 NQ).
+   The trade is `round_half_up(base × weight)` units, split into
+   `units // 10` NQ plus `units % 10` MNQ
    of `contract_month`, both sent at the same decision. For example 17 units is
    **1 NQ + 7 MNQ**; at weight 0.4 it is 7 MNQ. There is no minimum: with a base
    of 1, weight 0.4 rounds to 0 and the trade is skipped, weight 0.65 trades
@@ -117,7 +118,7 @@ Rules that protect you:
   a book, the NQ order's margin plus the MNQ order's increment must fit; when
   IBKR omits the figure before the order, the whole MNQ margin is added.
   At `f = 1` the book's initial margin can approach half of NetLiquidation, so
-  `./follow check` shows the margin at weight 1, the largest size, before you start.
+  `./follow check` shows the margin at weight 1, the base size, before you start.
 - **Optional stop-risk ceiling.** With `max_stop_risk_usd` set, the executor
   refuses an entry whose size × multiplier × stop distance, summed over the
   book, exceeds it.
@@ -158,7 +159,7 @@ periodic re-authentication remain with the follower.
 account, positions/orders and what-if margin when the latest target carries a
 contract month. With balance sizing it also reports NetLiquidation, the NQ/MNQ
 split at example weights at the live NQ quote (or the latest reference price)
-and the book margin at weight 1, the largest size. A flat target can omit that month; in that case the preflight
+and the book margin at weight 1. Higher weights can require more margin. A flat target can omit that month; in that case the preflight
 cannot estimate margin, and the executor checks it at entry. The check never
 transmits an executable order (IBKR what-if requests are simulations).
 

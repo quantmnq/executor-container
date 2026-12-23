@@ -107,7 +107,7 @@ class BaseArithmeticTests(unittest.TestCase):
         # 10,000 at f = 1 and NQ 21,000: base floor(60,000 / 42,000) = 1.
         base, sizes = preview(1.0, 10_000, PRICE)
         self.assertEqual(base, 1)
-        self.assertEqual([size.units for size in sizes], [1, 1, 1, 0])
+        self.assertEqual([size.units for size in sizes], [1, 1, 1, 1, 0])
         text = preview_text(1.0, 10_000, PRICE, 10)
         self.assertIn("  weight 0.25 -> no entry (rounds to 0 contracts)", text)
         self.assertIn("round to 0 contracts at this balance; trades with those weights are skipped", text)
@@ -117,7 +117,8 @@ class BaseArithmeticTests(unittest.TestCase):
         base, sizes = preview(0.5, 250_000, PRICE)
         self.assertEqual(base, 17)
         self.assertEqual([(size.weight, size.book) for size in sizes],
-                         [(1.0, "1 NQ + 7 MNQ"), (0.75, "1 NQ + 3 MNQ"), (0.5, "9 MNQ"), (0.25, "4 MNQ")])
+                         [(1.25, "2 NQ + 1 MNQ"), (1.0, "1 NQ + 7 MNQ"),
+                          (0.75, "1 NQ + 3 MNQ"), (0.5, "9 MNQ"), (0.25, "4 MNQ")])
 
 
 class SignalSizingTests(unittest.TestCase):
@@ -130,7 +131,8 @@ class SignalSizingTests(unittest.TestCase):
         self.assertIsNone(target(1, "entry").sizing)
 
     def test_unusable_sizing_never_hides_the_stop(self) -> None:
-        for bad in (band(0), band(1.2), band(True), band("0.5"), band(add_max_leverage=6.1),
+        for bad in (band(0), band(-1), band(10**400), band(float("inf")), band(float("nan")),
+                    band(True), band("0.5"), band(add_max_leverage=6.1),
                     band(hold_max_leverage=5.9), band(target_leverage=float("nan")), "weights", None):
             with self.subTest(bad=bad):
                 text = json.loads(payload(2, "protective_stop_installed", stop=30100.0))
@@ -250,6 +252,44 @@ class BookTestCase(unittest.TestCase):
 
 
 class BookEntryTests(BookTestCase):
+    def test_nq_short_above_unit_weight_enters_and_protects_only_mnq(self) -> None:
+        self.broker.net_liq = 30_000.0  # base 2 MNQ at this price and fraction
+        trade = {"position": "short", "root": "NQ", "reference": PRICE, "sizing": band(1.08)}
+        entry = target(1, "entry", **trade)
+        self.executor.on_signal(entry)
+        self.settle()
+        self.assertEqual(self.broker.held(), {"MNQ": -2})
+        self.assertEqual(self.journal.trade_status(entry.trade_key), "entered")
+        self.executor.on_signal(target(2, "protective_stop_installed", stop=21100.0, **trade))
+        self.settle()
+        self.assertEqual(len(self.broker.placed("entry")), 1)
+        self.assertEqual(self.stops(), [("MNQ", 2, 21100.0)])
+        self.assertEqual(self.broker.working("stop")[0].action, "BUY")
+        self.assertEqual({c.root for c in self.broker.contracts.values()}, {"MNQ"})
+        self.executor.on_signal(target(3, "exit", "flat", root="NQ"))
+        self.settle(10)
+        self.assertEqual(self.broker.held(), {})
+        self.assertEqual(self.broker.working("stop"), [])
+
+    def test_weight_above_one_can_cross_the_nq_boundary(self) -> None:
+        self.broker.net_liq = 130_000.0  # base 9 x 1.08 rounds to 10 units
+        entry = self.entry(position="short", root="NQ", weight=1.08)
+        self.executor.on_signal(entry)
+        self.settle()
+        self.assertEqual(self.broker.held(), {"NQ": -1})
+        self.assertEqual([stop[:2] for stop in self.stops()], [("NQ", 1)])
+        record = json.loads(self.journal.get_state("balance_trades"))[entry.trade_key]
+        self.assertEqual((record["base"], record["weight"], record["units"]), (9, 1.08, 10))
+
+    def test_weight_above_one_still_checks_the_final_order_limit(self) -> None:
+        self.make(risk__max_quantity=1)
+        self.broker.net_liq = 140_000.0  # base 10 fits, 10 x 2 needs two NQ
+        signal = self.entry(weight=2)
+        self.executor.on_signal(signal)
+        self.settle()
+        self.assertEqual(self.broker.placed("entry"), [])
+        self.assertIn("2 NQ exceeds risk.max_quantity 1", self.journal.recent("trades", 1)[0]["reason"])
+
     def test_both_contracts_enter_at_the_same_decision_with_one_stop_each(self) -> None:
         signal = self.entry()
         self.executor.on_signal(signal)
@@ -411,6 +451,16 @@ class BookSizingRuleTests(BookTestCase):
         self.settle()
         self.assertEqual(self.journal.trade_status(signal.trade_key), "refused")
         self.assertEqual(self.broker.placed("entry"), [])
+        self.assertIn(("rejected", {"outcome": "refused", "reason": "sizing_missing"}),
+                      [public_ack(kind, detail) for kind, _seq, detail in self.acks.sent])
+
+    def test_invalid_band_has_a_distinct_refusal_even_with_a_valid_weight(self) -> None:
+        signal = self.entry(sizing=band(1.08, hold_max_leverage=5.9))
+        self.executor.on_signal(signal)
+        self.settle()
+        self.assertEqual(self.broker.placed("entry"), [])
+        self.assertIn(("rejected", {"outcome": "refused", "reason": "sizing_invalid"}),
+                      [public_ack(kind, detail) for kind, _seq, detail in self.acks.sent])
 
     def test_zero_base_is_refused_with_a_reason(self) -> None:
         self.broker.net_liq = 5_000.0

@@ -1,3 +1,24 @@
+# Auto Quant 0.5.3 — Signal weights above 1
+
+English | [简体中文](RELEASE_NOTES.zh-CN.md)
+
+## Balance sizing
+
+- Fixed missed entries when a signal carries a weight above 1. The executor
+  uses the full positive weight and rounds the result to the nearest MNQ unit,
+  with halves rounded up. Invalid sizing and missing sizing now have distinct
+  rejection reasons.
+- **A trade can exceed the base size.** At weight 1.08, a base of 2 trades
+  2 MNQ and a base of 9 trades 1 NQ. The margin preview uses weight 1.
+  Each entry checks the actual quantities, margin and configured stop-risk limit.
+- Fixed quantities are unchanged. Only fixed MNQ settings guarantee MNQ-only
+  orders. Upgrade while stopped and flat. Review the settings before restarting.
+  The upgrade preserves the journal and does not replay missed entries.
+
+[Setup guide](SETUP.md) · [Upgrade guide](UPGRADE.md)
+
+---
+
 # Auto Quant 0.5.2 — Mobile approval
 
 English | [简体中文](RELEASE_NOTES.zh-CN.md)

@@ -69,7 +69,7 @@
   - `session_close` 表示在 `flatten_at` 平仓。
   - 始终按 `cancel_stop_at` 和 `flatten_at` 执行；`minutes_before_open` 仅供参考。
 - `sizing`：在领单方当前的仓位方式下，所有非空仓目标都带有该对象；空仓目标和更早的事件没有它。
-  - `weight`：本次交易的权重，大于 0 且不超过 1。每个信号都带有该笔交易的 `sizing.weight`，跟单端使用收到的权重。
+  - `weight` 必须是有限正数，可以大于 1。余额模式使用信号原始权重，按 `round_half_up(基准 × weight)` 计算仓位。固定手数模式忽略该字段。
   - `target_leverage`、`add_max_leverage`、`hold_max_leverage`：领单方的余额杠杆区间，目前为 6 倍，加仓上限 5.88 倍，重置上限 6.6 倍。
   - 一个单位为一张 MNQ（每指数点 2 美元）；一张 NQ 等于十个单位。领单方的基准为 `floor(6 × NetLiquidation / (2 × NQ 价格))` 个单位，并在该区间内保持；每笔交易为 `round(基准 × weight)` 个单位（取整为 0 时不交易），即 `units // 10` 张 NQ 加 `units % 10` 张 MNQ。
   - 忽略未知字段的跟单端（包括 0.2.0）不受影响。

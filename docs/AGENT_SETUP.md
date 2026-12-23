@@ -62,7 +62,7 @@ fixed `MNQ`/`NQ` quantity. With `balance` it asks for the **leverage fraction**
 - `f = 1` follows the leader's own size: about 6x NetLiquidation in NQ notional,
   held inside a 5.88x–6.6x band. `f = 0.5` is half of that. The executor sizes
   each new entry from IBKR NetLiquidation and the `sizing.weight` each signal
-  carries for its trade (above 0, at most 1), trading NQ plus an MNQ remainder
+  carries for its trade (positive and possibly above 1), trading NQ plus an MNQ remainder
   (for example `1 NQ + 7 MNQ`); held trades never resize.
 - The customer chooses `f`. Do not suggest a value as a recommendation, and do
   not raise `risk.max_quantity` or `risk.max_margin_fraction` on their behalf.
@@ -70,13 +70,13 @@ fixed `MNQ`/`NQ` quantity. With `balance` it asks for the **leverage fraction**
   it asks for an approximate NetLiquidation and NQ price (Enter skips).
   Rerunning `./follow-stack settings` with Gateway logged in uses IBKR's
   NetLiquidation. `./follow-stack check` reports the real preview, the margin at
-  weight 1 (the largest size) and anything that would be refused (base 0, a
+  weight 1 (the base size) and anything that would be refused (base 0, a
   weight rounding to 0 contracts, or above `risk.max_quantity`). There is no
   minimum size: on a small account, low-weight trades are skipped.
 - The start confirmation names the size: `START PAPER BALANCE 0.5` (or
   `START PAPER 1 MNQ` for a fixed size).
 
-Existing 0.1.12, 0.2.0, 0.3.0, 0.3.1, 0.3.2, 0.4.0, 0.4.1, 0.4.2, 0.4.3, 0.5.0 or 0.5.1 customers upgrade with [UPGRADE.md](UPGRADE.md); their
+Existing 0.1.12, 0.2.0, 0.3.0, 0.3.1, 0.3.2, 0.4.0, 0.4.1, 0.4.2, 0.4.3, 0.5.0, 0.5.1 or 0.5.2 customers upgrade with [UPGRADE.md](UPGRADE.md); their
 sizing, fixed or balance, keeps working unchanged.
 
 | Information | How to obtain it |

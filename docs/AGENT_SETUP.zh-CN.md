@@ -30,12 +30,12 @@
 
 向导的 `Sizing` 提示可选 `balance`（新安装默认）或固定数量的 `MNQ`/`NQ`。选择 `balance` 后会询问**杠杆比例** `f`，取值大于 0 且不超过 1。客户输入前先解释：
 
-- `f = 1` 与领单方仓位一致：约为 NetLiquidation 6 倍的 NQ 名义价值，并在 5.88–6.6 倍区间内保持。`f = 0.5` 为其一半。执行器在每次新入场时，根据 IBKR NetLiquidation 和每个信号为该笔交易携带的 `sizing.weight`（大于 0 且不超过 1）计算数量，交易 NQ 加 MNQ 余数（例如 `1 NQ + 7 MNQ`）；已有持仓不会重新计算数量。
+- `f = 1` 与领单方仓位一致：约为 NetLiquidation 6 倍的 NQ 名义价值，并在 5.88–6.6 倍区间内保持。`f = 0.5` 为其一半。执行器在每次新入场时，根据 IBKR NetLiquidation 和每个信号为该笔交易携带的 `sizing.weight`（正数，可以超过 1）计算数量，交易 NQ 加 MNQ 余数（例如 `1 NQ + 7 MNQ`）；已有持仓不会重新计算数量。
 - `f` 由客户决定。不要把某个数值作为推荐，也不要代客户调高 `risk.max_quantity` 或 `risk.max_margin_fraction`。
-- 向导可以预览示例权重下的 NQ/MNQ 数量。新安装时会询问大致的 NetLiquidation 和 NQ 价格（按回车可跳过）；Gateway 登录后重新运行 `./follow-stack settings` 会使用 IBKR 的 NetLiquidation。`./follow-stack check` 会显示真实预览、权重为 1（最大仓位）时的保证金，以及会被拒绝的情况（基准为 0、数量取整为 0 张或超过 `risk.max_quantity`）。没有最低数量：小账户会跳过低权重的交易。
+- 向导可以预览示例权重下的 NQ/MNQ 数量。新安装时会询问大致的 NetLiquidation 和 NQ 价格（按回车可跳过）；Gateway 登录后重新运行 `./follow-stack settings` 会使用 IBKR 的 NetLiquidation。`./follow-stack check` 会显示真实预览、权重为 1（基准仓位）时的保证金，以及会被拒绝的情况（基准为 0、数量取整为 0 张或超过 `risk.max_quantity`）。没有最低数量：小账户会跳过低权重的交易。
 - 启动确认包含仓位：`START PAPER BALANCE 0.5`（固定数量为 `START PAPER 1 MNQ`）。
 
-已有 0.1.12、0.2.0、0.3.0、0.3.1、0.3.2、0.4.0、0.4.1、0.4.2、0.4.3、0.5.0 或 0.5.1 客户按 [UPGRADE.zh-CN.md](UPGRADE.zh-CN.md) 升级；其仓位设置（固定数量或余额仓位）保持不变。
+已有 0.1.12、0.2.0、0.3.0、0.3.1、0.3.2、0.4.0、0.4.1、0.4.2、0.4.3、0.5.0、0.5.1 或 0.5.2 客户按 [UPGRADE.zh-CN.md](UPGRADE.zh-CN.md) 升级；其仓位设置（固定数量或余额仓位）保持不变。
 
 | 信息 | 获取方式 |
 | --- | --- |

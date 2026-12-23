@@ -150,7 +150,10 @@ class QuoteReadinessTests(unittest.TestCase):
             self.assertEqual(report["root"], "NQ+MNQ")
             self.assertEqual(report["sizing"]["base_units"], 17)
             self.assertEqual(report["sizing"]["price_source"], "live NQ quote")
-            self.assertEqual([size["book"] for size in report["sizing"]["weights"]][:2], ["1 NQ + 7 MNQ", "1 NQ + 3 MNQ"])
+            self.assertEqual([size["book"] for size in report["sizing"]["weights"]][:2],
+                             ["2 NQ + 1 MNQ", "1 NQ + 7 MNQ"])
+            self.assertEqual(report["sizing"]["margin_preview_weight"], 1.0)
+            self.assertEqual(report["margin"]["BUY"]["book"], "1 NQ + 7 MNQ")
             broker.net_liquidation.return_value = 20_000.0  # base 1 at f = 0.5
             broker.what_if.side_effect = lambda request: MarginEstimate(2_000.0, 20_000.0)
             output = io.StringIO()

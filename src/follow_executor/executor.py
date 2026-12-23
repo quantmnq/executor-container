@@ -76,6 +76,7 @@ def public_ack(kind: str, detail: dict[str, Any]) -> tuple[str, dict[str, Any]]:
         for prefix, name in (
             ("entry deadline", "entry_deadline_passed"),
             ("signal carries no leader sizing", "sizing_missing"),
+            ("invalid leader sizing", "sizing_invalid"),
             ("balance sizing", "sizing_unavailable"),
             ("balance base is 0", "balance_too_small"),
             ("size rounds to 0", "size_rounds_to_zero"),
@@ -1086,6 +1087,8 @@ class Executor:
         assert self.config.sizing is not None and target.entry is not None
         band = target.sizing
         if band is None:
+            if target.sizing_invalid:
+                return None, "invalid leader sizing: check the signal weight and leverage band"
             return None, "signal carries no leader sizing; balance entries need its leg weight and band"
         fraction = self.config.sizing.leverage_fraction
         last = json.loads(self.journal.get_state("balance_base") or "null")

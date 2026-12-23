@@ -230,7 +230,7 @@ def command_check(config: ExecutorConfig, *, skip_broker: bool, quotes: bool = F
 
 def _check_balance(config: ExecutorConfig, broker: Any, latest: Any, report: dict, readiness: dict,
                    problems: list[str], quotes: bool) -> None:
-    """NetLiquidation, the split at example weights and the margin at weight 1, the largest size."""
+    """NetLiquidation, the split at example weights and the reference margin at weight 1."""
     contracts = {root: broker.resolve(root, latest.contract_month) for root in config.roots}
     report["contract"] = {root: {"con_id": c.con_id, "last_trade_date": c.last_trade_date}
                           for root, c in contracts.items()}
@@ -254,30 +254,32 @@ def _check_balance(config: ExecutorConfig, broker: Any, latest: Any, report: dic
         return
     result = balance_preview(config, equity, price, source)
     report["sizing"].update(result)
-    largest = result["weights"][0]
+    # Keep the preflight at the base size. Every entry checks its actual weighted book.
+    base_book = next(size for size in result["weights"] if size["weight"] == 1)
+    report["sizing"]["margin_preview_weight"] = 1.0
     if result["base_units"] < 1:
         problems.append("balance base is 0 MNQ units at this NetLiquidation; entries would be refused")
         return
-    if largest["NQ"] > config.max_quantity:
-        problems.append(f"a weight-1 trade needs {largest['NQ']} NQ, above risk.max_quantity "
+    if base_book["NQ"] > config.max_quantity:
+        problems.append(f"a weight-1 trade needs {base_book['NQ']} NQ, above risk.max_quantity "
                         f"{config.max_quantity}; those entries would be refused")
     margins = {}
     for action in ("BUY", "SELL"):
         estimates = [broker.what_if(OrderRequest("entry", contracts[root], action, "MKT",
-                                                 largest[root], "fx:whatif:0"))
-                     for root in config.roots if largest[root]]
+                                                 base_book[root], "fx:whatif:0"))
+                     for root in config.roots if base_book[root]]
         init_after = estimates[0].init_margin_after + sum(
             other.init_margin_after - (other.init_margin_before or 0.0) for other in estimates[1:])
         equity_after = min(estimate.equity_with_loan_after for estimate in estimates)
         allowed = init_after <= config.max_margin_fraction * equity_after
-        margins[action] = {"book": largest["book"], "init_margin_after": init_after,
+        margins[action] = {"book": base_book["book"], "init_margin_after": init_after,
                            "equity_with_loan_after": equity_after, "allowed": allowed}
         if not allowed:
-            problems.append(f"{action} {largest['book']} would breach max_margin_fraction "
+            problems.append(f"{action} {base_book['book']} would breach max_margin_fraction "
                             f"{config.max_margin_fraction:g}; lower the fraction or raise the limit")
     report["margin"] = margins
     if config.max_stop_risk_usd is not None and latest.entry and latest.entry.atr and latest.entry.stop_atr:
-        risk = sum(largest[root] * MULTIPLIERS[root] for root in config.roots) * (
+        risk = sum(base_book[root] * MULTIPLIERS[root] for root in config.roots) * (
             latest.entry.atr * latest.entry.stop_atr)
         report["sizing"]["full_weight_stop_risk_usd"] = round(risk, 2)
 

@@ -7,6 +7,7 @@ from __future__ import annotations
 import json
 import math
 import re
+import sys
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
@@ -67,6 +68,7 @@ class Target:
     exit_plan: ExitPlan | None
     payload: str
     sizing: Sizing | None = None
+    sizing_invalid: bool = False
 
     @property
     def direction(self) -> int:
@@ -137,11 +139,12 @@ def _sizing(value: Any) -> Sizing | None:
         return None
     numbers = [value.get(key) for key in
                ("weight", "target_leverage", "add_max_leverage", "hold_max_leverage")]
-    if any(type(number) not in (int, float) or not math.isfinite(number) or number <= 0
+    # Compare before converting so even oversized JSON integers cannot obscure a stop.
+    if any(type(number) not in (int, float) or not 0 < number <= sys.float_info.max
            for number in numbers):
         return None
     weight, target, add, hold = (float(number) for number in numbers)
-    if weight > 1 or not add <= target <= hold <= MAX_LEVERAGE:
+    if not add <= target <= hold <= MAX_LEVERAGE:
         return None
     return Sizing(weight, target, add, hold)
 
@@ -230,8 +233,10 @@ def parse_target(payload_text: str, stream: str) -> Target:
             minutes_before_open=_minutes(raw_plan.get("minutes_before_open")),
         )
 
+    raw_sizing = target.get("sizing")
+    sizing = _sizing(raw_sizing)
     return Target(seq, stream, cause, emitted_at, position, leg, month, entry, stop, exit_plan,
-                  payload_text, _sizing(target.get("sizing")))
+                  payload_text, sizing, sizing_invalid=raw_sizing is not None and sizing is None)
 
 
 def parse_heartbeat(payload: dict[str, Any], stream: str) -> Heartbeat:

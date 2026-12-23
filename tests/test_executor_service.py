@@ -109,6 +109,15 @@ class DriftLifecycleTests(ExecutorTestCase):
 
 
 class EntryGuardTests(ExecutorTestCase):
+    def test_fixed_mnq_ignores_leader_nq_root_and_weight(self) -> None:
+        sizing = {"weight": 1.08, "target_leverage": 6, "add_max_leverage": 5.88,
+                  "hold_max_leverage": 6.6}
+        self.make(instrument__quantity=8)
+        self.executor.on_signal(target(1, "entry", "short", root="NQ", sizing=sizing))
+        self.settle()
+        self.assertEqual(self.broker.held(), {"MNQ": -8})
+        self.assertEqual(self.broker.working("stop")[0].quantity, 8)
+
     def test_late_joiner_stays_flat(self) -> None:
         self.clock.now = T0 + timedelta(seconds=61)
         entry = target(1, "entry")

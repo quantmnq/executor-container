@@ -102,9 +102,9 @@ parameters; act on the values in each signal.
     is informational.
 - `sizing`: present on every non-flat target under the leader's current
   sizing; absent on flat targets and older events.
-  - `weight`: this trade's weight, above 0 and at most 1. Each signal carries
-    its trade's `sizing.weight`, and followers use whatever weight they
-    receive.
+  - `weight` must be a finite positive number and can exceed 1. Balance
+    followers use the full weight when computing `round_half_up(base × weight)`.
+    Fixed quantities ignore this field.
   - `target_leverage`, `add_max_leverage`, `hold_max_leverage`: the leader's
     balance band, currently 6x with a 5.88x add and a 6.6x reset limit.
   - One unit is one MNQ (USD 2 per index point); one NQ is ten units. The

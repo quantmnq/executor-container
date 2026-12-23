@@ -7,8 +7,8 @@ account's NetLiquidation and ``N = 2 x P`` one unit's notional at the leader's
 NQ reference price ``P``, the first base is ``floor(target x f x E / N)``. Later
 bases start from the last persisted base ``n``: reset when ``n x N`` exceeds
 ``hold_max x f x E``, otherwise add one unit at a time while ``(n + 1) x N``
-stays within ``add_max x f x E``. A trade with the signal's ``weight`` trades
-``round_half_up(base x weight)`` units as NQ plus an MNQ remainder, with no
+stays within ``add_max x f x E``. The signal's positive weight can exceed 1.
+A trade uses ``round_half_up(base x weight)`` units as NQ plus an MNQ remainder, with no
 minimum: a trade that rounds to 0 units is skipped. Decimal arithmetic on the decimal inputs keeps exact
 boundaries exact.
 """
@@ -28,7 +28,7 @@ UNKNOWN_ROOT = "UNKNOWN"
 # band carried by each signed signal.
 LEADER_BAND = Sizing(1.0, 6.0, 5.88, 6.6)
 # Example weights for previews. Each signal carries its own trade's weight.
-PREVIEW_WEIGHTS = (1.0, 0.75, 0.5, 0.25)
+PREVIEW_WEIGHTS = (1.25, 1.0, 0.75, 0.5, 0.25)
 
 
 def _decimal(value: float) -> Decimal:
@@ -119,6 +119,6 @@ def preview_text(fraction: float, equity: float, price: float, max_quantity: int
     elif any(size.nq > max_quantity for size in sizes):
         lines.append(f"  The largest sizes exceed risk.max_quantity {max_quantity} NQ per order "
                      "and would be refused; raise it or lower the fraction.")
-    lines.append("  These weights are examples: each signal carries its trade's weight (above 0, "
-                 "at most 1; 1 is the largest size), and the executor sizes at each new entry.")
+    lines.append("  These weights are examples. Signal weights can exceed 1, so a trade can be "
+                 "larger than the base. Each entry is checked against your risk limits.")
     return "\n".join(lines)
